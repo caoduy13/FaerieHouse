@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./forest-v2.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://faeriehouse.onrender.com/";
 const metadataBase = new URL(siteUrl.endsWith("/") ? siteUrl : `${siteUrl}/`);

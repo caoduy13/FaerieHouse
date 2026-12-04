@@ -232,6 +232,7 @@ function EventPhotoGallery({ images, title }: { images: string[]; title: string 
 
       {images.length > 1 && (
         <>
+          <span className="event-gallery-count" aria-hidden="true">{String(activeIndex + 1).padStart(2, "0")} / {String(images.length).padStart(2, "0")}</span>
           <button type="button" className="event-gallery-arrow previous" onClick={previousPhoto} aria-label={`Xem ảnh trước của ${title}`}>
             <span aria-hidden="true">←</span>
           </button>
@@ -531,6 +532,16 @@ function initials(name: string) {
 
 const avatarTones = ["sage", "sun", "sky", "lilac", "coral", "lime"];
 
+// Story bento: the first story opens the chapter full-width, the rest pair up
+// in alternating 7/5 and 5/7 columns; an unpaired last story spans the row.
+function storyLayout(index: number, total: number) {
+  if (index === 0) return "featured is-wide";
+  const position = (index - 1) % 2;
+  const pair = Math.floor((index - 1) / 2);
+  if (position === 0 && index === total - 1) return "is-wide";
+  return (pair % 2 === 0) === (position === 0) ? "is-major" : "is-minor";
+}
+
 export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }) {
   const isQuyNhon = campus === "quy-nhon";
   const hcmCampusHref = isQuyNhon ? "../?campus=hcm" : "./?campus=hcm";
@@ -565,6 +576,7 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
     const dateNumber = (story: FaerieEvent) => Number(`${story.year}${story.date.slice(3, 5)}${story.date.slice(0, 2)}`);
     return dateNumber(first) - dateNumber(second);
   }), [newsItems, selectedArchiveYear]);
+  const latestStory = archiveStories[archiveStories.length - 1];
 
   useEffect(() => {
     const syncStoryFromUrl = () => {
@@ -728,6 +740,7 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
 
   useEffect(() => {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
+    document.documentElement.classList.add("reveal-ready");
     if (window.matchMedia("(max-width: 760px), (prefers-reduced-motion: reduce)").matches) {
       nodes.forEach((node) => node.classList.add("is-visible"));
       return;
@@ -758,6 +771,18 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
         ),
     [currentMembers, role, query],
   );
+  const filtersActive = role !== "All" || query.trim() !== "";
+  const resetRoster = () => { setRole("All"); setQuery(""); };
+  // Unfiltered roster reads like a line-up: guides first, then the board, then members.
+  const rosterSections = useMemo(() => {
+    if (filtersActive) return [{ key: "results", label: "", people: members }];
+    const sections = [
+      { key: "guides", label: "Mentor & Supporter", people: members.filter((person) => person.group === "Mentor" || person.group === "Supporter") },
+      { key: "board", label: groupLabels.Leadership, people: members.filter((person) => person.group === "Leadership") },
+      { key: "crew", label: groupLabels.Member, people: members.filter((person) => person.group === "Member") },
+    ];
+    return sections.filter((section) => section.people.length);
+  }, [filtersActive, members]);
 
   const selectedStory = newsItems.find((story) => newsStoryKey(story) === selectedStoryKey);
   const promoStory = promoSettings?.enabled
@@ -806,7 +831,10 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
     if (section === "about" || section === "stories") {
       window.requestAnimationFrame(() => document.getElementById(section === "about" ? "about" : "events")?.scrollIntoView({ behavior: "smooth" }));
     } else {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      // Move focus to the new view so keyboard and screen-reader users land on it.
+      if (nextTab !== tab) window.requestAnimationFrame(() => document.getElementById("noi-dung")?.focus({ preventScroll: true }));
     }
   };
 
@@ -817,6 +845,7 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
 
   return (
     <main className={`app-shell tab-${tab.toLowerCase()}${isQuyNhon ? " campus-quy-nhon" : ""}`}>
+      <a className="skip-link" href="#noi-dung">Bỏ qua tới nội dung chính</a>
       <header className="site-header is-tactical">
         <span ref={progressRef} className="site-progress" style={{ transform: "scaleX(0)" }} aria-hidden="true" />
         <button className="brand" onClick={() => switchTab("Introduce", "home")} aria-label="Về đầu trang Faerie">
@@ -848,49 +877,59 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
         </div>
       </header>
 
+      <span id="noi-dung" className="content-anchor" tabIndex={-1} />
       {selectedStoryKey ? (
         <NewsStoryPage story={selectedStory} loading={newsLoading} error={newsError} onBack={closeStory} backLabel={tab === "Introduce" ? "Stories" : "News"} isQuyNhon={isQuyNhon} />
       ) : tab === "Introduce" ? (
         <div className="valorant-intro page-enter">
           <section className="v-hero" aria-labelledby="faerie-hero-title">
-            <img
-              className="v-hero-background"
-              src={isQuyNhon ? `${isQuyNhon ? "../" : ""}images/events/2026/quynhon/hero/HeroQuyNhon.webp` : "images/events/2026/team-building/TeamBuilding_1.webp"}
-              alt={isQuyNhon ? "Các thành viên Faerie Quy Nhơn" : "Các thành viên Faerie cùng nhau trong buổi Team Building ngoài trời"}
-              fetchPriority="high"
-            />
-            <div className="v-hero-wash" aria-hidden="true" />
-            <div className="v-grid" aria-hidden="true" />
-            <span className="v-coordinate v-coordinate-top" aria-hidden="true">{isQuyNhon ? <>13°46&apos;N / 109°14&apos;E</> : <>10°50&apos;N / 106°40&apos;E</>}</span>
-            <span className="v-coordinate v-coordinate-side" aria-hidden="true">{`FAERIE // ${isQuyNhon ? "QUY NHON" : "FPTU HCMC"} // 2026`}</span>
-
-            <div className="v-hero-content section-shell">
-              <p className="v-kicker"><span>01</span> {isQuyNhon ? "Website chính thức của nhà Faerie · Brosis FPTU Quy Nhơn" : "Website chính thức của nhà Faerie · Brosis FPTU TP.HCM"}</p>
-              <h1 id="faerie-hero-title">
-                <span>WELCOME</span>
-                <span>TO</span>
-                <span className="v-title-accent">FAERIE</span>
-
-              </h1>
-              <div className="v-hero-bottom">
-                <p>
+            <div className="v-hero-wordmark" aria-hidden="true">FAERIE</div>
+            <div className="v-hero-layout section-shell">
+              <div className="v-hero-copy">
+                <p className="v-kicker hero-step" style={{ "--step": 0 } as CSSProperties}><span>01</span> {isQuyNhon ? "Website chính thức của nhà Faerie · Brosis FPTU Quy Nhơn" : "Website chính thức của nhà Faerie · Brosis FPTU TP.HCM"}</p>
+                <h1 id="faerie-hero-title">
+                  <span className="hero-step" style={{ "--step": 1 } as CSSProperties}>WELCOME</span>
+                  <span className="hero-step" style={{ "--step": 2 } as CSSProperties}>TO</span>
+                  <span className="v-title-accent hero-step" style={{ "--step": 3 } as CSSProperties}>FAERIE</span>
+                </h1>
+                <p className="v-hero-lead hero-step" style={{ "--step": 4 } as CSSProperties}>
                   {isQuyNhon
                     ? "Faerie là một mảnh ghép của dự án Brothers & Sisters tại Đại học FPT Quy Nhơn, nơi các anh chị đồng hành, kết nối và hỗ trợ tân sinh viên. Tại đây, bạn có thể tìm hiểu thành viên của nhà, xem các hoạt động nổi bật và đọc những câu chuyện của Faerie Quy Nhơn."
                     : "Faerie là một mảnh ghép của dự án Brothers & Sisters tại Đại học FPT TP.HCM, nơi các anh chị đồng hành, kết nối và hỗ trợ tân sinh viên. Tại đây, bạn có thể tìm hiểu thành viên của nhà, xem các hoạt động nổi bật và đọc những câu chuyện của Faerie."}
                 </p>
-                <div className="v-actions">
-                  <button className="v-button" onClick={() => switchTab("members")}>
-                    <span>Xem thành viên nhà Faerie</span><b aria-hidden="true"></b>
+                <div className="v-actions hero-step" style={{ "--step": 5 } as CSSProperties}>
+                  <button type="button" className="v-button" onClick={() => switchTab("members")}>
+                    <span>Xem thành viên nhà Faerie</span><b aria-hidden="true">→</b>
                   </button>
-                  <button className="v-button" onClick={() => switchTab("Introduce", "stories")}>
-                    <span>Xem câu chuyện của Faerie</span><b aria-hidden="true"></b>
+                  <button type="button" className="v-text-link" onClick={() => switchTab("Introduce", "stories")}>
+                    Xem câu chuyện của Faerie <span aria-hidden="true">↓</span>
                   </button>
                 </div>
               </div>
+
+              <div className="v-hero-media">
+                <span className="v-hero-panel" aria-hidden="true" />
+                <figure className="v-hero-frame">
+                  <img
+                    className="hero-photo"
+                    src={isQuyNhon ? "../images/events/2026/quynhon/hero/HeroQuyNhon.webp" : "images/events/2026/team-building/TeamBuilding_1.webp"}
+                    alt={isQuyNhon ? "Các thành viên Faerie Quy Nhơn" : "Các thành viên Faerie cùng nhau trong buổi Team Building ngoài trời"}
+                    width={isQuyNhon ? 1920 : 1440}
+                    height={isQuyNhon ? 1278 : 960}
+                    fetchPriority="high"
+                  />
+                  <figcaption aria-hidden="true">{`FAERIE // ${isQuyNhon ? "QUY NHON" : "FPTU HCMC"} // 2026`}</figcaption>
+                </figure>
+                <span className="v-coordinate" aria-hidden="true">{isQuyNhon ? <>13°46&apos;N / 109°14&apos;E</> : <>10°50&apos;N / 106°40&apos;E</>}</span>
+                {latestStory && (
+                  <button type="button" className="v-hero-latest" onClick={() => openStory(latestStory)}>
+                    <small>Mới nhất // {latestStory.date.replace(".", "/")}/{latestStory.year}</small>
+                    <strong>{latestStory.title}</strong>
+                    <span>Đọc câu chuyện <i aria-hidden="true">↗</i></span>
+                  </button>
+                )}
+              </div>
             </div>
-
-            <div className="v-hero-wordmark" aria-hidden="true">FAERIE</div>
-
           </section>
 
           <section className="v-signal" id="mission" aria-label="Những con số của Faerie">
@@ -926,10 +965,10 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
             <div className="v-event-grid">
                 {archiveStories.map((event, index) => (
                   <article
-                    className={`v-event-card ${index === 0 ? "featured" : ""}`}
+                    className={`v-event-card ${storyLayout(index, archiveStories.length)}`}
                     key={`${event.year}-${event.date}-${event.title}`}
                     data-reveal
-                    style={{ transitionDelay: `${index * 90}ms` }}
+                    style={{ transitionDelay: `${(index % 2) * 70}ms` }}
                   >
                     <div className={`v-event-media ${event.tone} ${event.images?.length ? "has-photos" : ""}`}>
                       {event.images?.length ? (
@@ -1014,7 +1053,7 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
           </section>
 
           <section className="v-manifesto">
-            <img src={isQuyNhon ? `${isQuyNhon ? "../" : ""}images/events/2026/quynhon/manifesto/ManifestoQuyNhon.webp` : "images/events/2026/team-building/TeamBuilding_7.webp"} alt={isQuyNhon ? "Tập thể Faerie Quy Nhơn" : "Các thành viên Faerie chụp ảnh cùng nhau tại Team Building 2026"} loading="lazy" decoding="async" />
+            <img src={isQuyNhon ? "../images/events/2026/quynhon/ra-mat-tsv/RaMatTSV_4.webp" : "images/events/2026/team-building/TeamBuilding_7.webp"} alt={isQuyNhon ? "Tập thể Faerie Quy Nhơn" : "Các thành viên Faerie chụp ảnh cùng nhau tại Team Building 2026"} loading="lazy" decoding="async" />
             <div className="v-manifesto-wash" aria-hidden="true" />
             <div className="v-manifesto-copy section-shell" data-reveal>
               <p className="v-kicker"><span>05</span> Ready for the next chapter?</p>
@@ -1094,17 +1133,29 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
 
             <div className="directory-title" data-reveal>
               <h2>Our People <em>{year}</em></h2>
-              <span>{members.length.toString().padStart(2, "0")} kết quả</span>
+              <div className="roster-summary">
+                <span role="status" aria-live="polite">{members.length.toString().padStart(2, "0")} kết quả</span>
+                {filtersActive && <button type="button" className="roster-reset" onClick={resetRoster}>Xoá bộ lọc <span aria-hidden="true">×</span></button>}
+              </div>
             </div>
 
             {members.length > 0 ? (
+              <div className="roster">
+                {rosterSections.map((section) => (
+                  <section key={section.key} className={`roster-section roster-${section.key}`} aria-labelledby={`roster-${section.key}`}>
+                    {section.label && (
+                      <header className="roster-section-head">
+                        <h3 id={`roster-${section.key}`}>{section.label}</h3>
+                        <span>{section.people.length.toString().padStart(2, "0")}</span>
+                      </header>
+                    )}
               <div className="member-grid">
-                {members.map((person) => (
+                {section.people.map((person, order) => (
                   <article
                     className={`member-card ${person.message?.trim() ? "has-quote" : ""}`}
                     key={`${year}-${person.name}`}
                     data-reveal
-                    style={{ transitionDelay: `${Math.min(person.index % 8, 7) * 45}ms` }}
+                    style={{ transitionDelay: `${Math.min(order % 4, 3) * 60}ms` }}
                   >
                     <button
                       type="button"
@@ -1138,8 +1189,11 @@ export default function Home({ campus = "hcm" }: { campus?: "hcm" | "quy-nhon" }
                   </article>
                 ))}
               </div>
+                  </section>
+                ))}
+              </div>
             ) : (
-              <div className="empty-state" role="status"><span>✦</span><h3>{isQuyNhon ? "Chưa có thành viên" : "Chưa tìm thấy thành viên"}</h3><p>{isQuyNhon ? "Thông tin thành viên Faerie Quy Nhơn 2026 sẽ được bổ sung sau." : "Thử một tên hoặc vai trò khác nhé."}</p></div>
+              <div className="empty-state"><span aria-hidden="true">✦</span><h3>{isQuyNhon && !totalMembers ? "Chưa có thành viên" : "Chưa tìm thấy thành viên"}</h3><p>{isQuyNhon && !totalMembers ? "Thông tin thành viên Faerie Quy Nhơn 2026 sẽ được bổ sung sau." : "Thử một tên hoặc vai trò khác nhé."}</p>{filtersActive && <button type="button" className="roster-reset" onClick={resetRoster}>Xem lại tất cả thành viên</button>}</div>
             )}
           </section>
         </div>
